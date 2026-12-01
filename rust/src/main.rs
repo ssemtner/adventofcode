@@ -91,6 +91,16 @@ pub fn part2(input: &Input) -> u32 {
         .unwrap()
     }
 
+    // Add a bench!(c, year{year}) entry inside aoc_benches if the year has none
+    update_macro(
+        &bench,
+        r"(fn aoc_benches\([^)]*\)\s*\{[\s\S]*?)\n\}",
+        &format!("\n    bench!(c, year{year});\n}}"),
+        Some(&format!("year{year}")),
+        None,
+        None,
+    );
+
     update_macro(
         &bench,
         &format!(
@@ -99,7 +109,7 @@ pub fn part2(input: &Input) -> u32 {
         ),
         &day_replace,
         None,
-        None, // need to manually add the year entry
+        None,
         Some(&format!(
             r"(bench!\([ \t]*\n?[ \t]*c, year{},[^)]*?{}[^)]*?)[ \t]*\n?[ \t]*\)",
             year, day_str
@@ -213,7 +223,7 @@ macro_rules! all_puzzles {
 }
 
 fn run_puzzles(year: Option<&u32>, day: Option<&u32>) {
-    let puzzles: Vec<_> = all_puzzles!(year2024, year2025)
+    let puzzles: Vec<_> = all_puzzles!(year2024, year2025, year2026)
         .filter(|puzzle: &Puzzle| {
             year.is_none_or(|year| {
                 (*year == puzzle.year || *year + 2000 == puzzle.year)
@@ -304,3 +314,4 @@ runner!(year2024, day01, day02, day03, day04, day05, day06, day07, day08);
 runner!(
     year2025, day01, day02, day03, day04, day05, day06, day07, day08, day09, day10, day11, day12
 );
+runner!(year2026, day01);

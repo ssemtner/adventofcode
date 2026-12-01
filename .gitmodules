@@ -7,3 +7,6 @@
 [submodule "2025/data"]
 	path = 2025/data
 	url = https://github.com/ssemtner/aoc2025inputs
+[submodule "2026/data"]
+	path = 2026/data
+	url = https://github.com/ssemtner/aoc2026inputs.git
