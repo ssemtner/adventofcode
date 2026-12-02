@@ -82,7 +82,7 @@ fn aoc_benches(c: &mut Criterion) {
         c, year2025, day01, day02, day03, day04, day05, day06, day07, day08, day09, day10, day11,
         day12
     );
-    bench!(c, year2026, day01);
+    bench!(c, year2026, day01, day02);
 }
 
 criterion_group!(benches, aoc_benches);

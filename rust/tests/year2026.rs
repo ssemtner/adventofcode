@@ -6,4 +6,10 @@ mod year2026 {
         (sample_day1, part1: 186276, part2: 193050),
         (day1, part1: 33712536, part2: 39373224)
     );
+
+    test_day!(year2026, day02,
+        (sample_day2part1, part1: 16),
+        (sample_day2part2, part2: 32),
+        (day2, part1: 3600, part2: 5911)
+    );
 }
