@@ -26,4 +26,9 @@ mod year2026 {
         (sample_day4part2, part2: 16),
         (day4, part1: 7897, part2: 1589)
     );
+
+    test_day!(year2026, day05,
+        (sample_day5, part1: 4268, part2: 35332647),
+        (day5, part1: 21037, part2: 40146633)
+    );
 }

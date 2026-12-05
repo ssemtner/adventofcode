@@ -3,6 +3,7 @@ use std::fs::read_to_string;
 use std::hint::black_box;
 use std::path::Path;
 use std::sync::LazyLock;
+use std::time::Duration;
 
 macro_rules! bench {
     ($c:expr, $year:tt, $($day:tt),*) => {
@@ -82,8 +83,15 @@ fn aoc_benches(c: &mut Criterion) {
         c, year2025, day01, day02, day03, day04, day05, day06, day07, day08, day09, day10, day11,
         day12
     );
-    bench!(c, year2026, day01, day02, day03, day04);
+    bench!(c, year2026, day01, day02, day03, day04, day05);
 }
 
-criterion_group!(benches, aoc_benches);
+criterion_group! {
+    name = benches;
+    config = Criterion::default()
+        .warm_up_time(Duration::from_secs(1))
+        .measurement_time(Duration::from_secs(2))
+        .noise_threshold(0.03);
+    targets = aoc_benches
+}
 criterion_main!(benches);

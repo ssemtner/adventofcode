@@ -4,7 +4,8 @@ version = "0.1.0"
 edition = "2021"
 
 [profile.bench]
-incremental = true
+codegen-units = 1
+lto = "thin"
 
 [dependencies]
 clap = { version = "4.5.23", features = ["cargo"] }
@@ -12,6 +13,7 @@ fxhash = "0.2.1"
 itertools = "0.13.0"
 microlp = "0.2.11"
 regex = "1.11.1"
+winnow = "1.0.5"
 
 [dev-dependencies]
 criterion = { version = "0.8.1", features = ["html_reports"] }

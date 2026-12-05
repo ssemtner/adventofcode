@@ -1,0 +1,42 @@
+set positional-arguments
+
+build_image := "rust:1.99.1-slim-trixie"
+run_image := "debian:trixie-slim" # same Debian release as build_image, so glibc matches
+toolchain := "1.99.1"
+
+# Build the bench binary in a local arm64 container, run it on the VPS pinned to core 3,
+# then pull criterion results into bench-results/. Args go to criterion.
+bench *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    root="$(cd .. && pwd)"
+
+    exe=$(docker run --rm --platform linux/arm64 \
+        --user "$(id -u):$(id -g)" \
+        -v "$root":/aoc -w /aoc/rust \
+        -e CARGO_TARGET_DIR=/aoc/rust/target/linux \
+        -e CARGO_HOME=/aoc/rust/target/linux/cargo-home \
+        -e RUSTUP_TOOLCHAIN={{toolchain}} \
+        {{build_image}} \
+        cargo bench --bench bench --no-run --message-format=json \
+        | jq -r 'select(.executable != null and .target.kind == ["bench"]) | .executable')
+    exe="$root${exe#/aoc}"
+
+    docker context inspect vps >/dev/null 2>&1 || docker context create vps --docker host=ssh://vps
+    remote=$(ssh vps 'mkdir -p aoc/rust aoc/criterion && cd aoc && pwd')
+    (cd "$root" && rsync -azR --delete --exclude .git 20*/data vps:aoc/)
+    rsync -az "$exe" vps:aoc/rust/bench
+
+    tty=""
+    if [ -t 1 ]; then tty="-t"; fi
+    docker --context vps run --rm $tty --cpuset-cpus 3 \
+        -v "$remote":/aoc -w /aoc/rust -e CRITERION_HOME=/aoc/criterion \
+        {{run_image}} ./bench --bench "$@"
+
+    rsync -az --delete vps:aoc/criterion/ "$root/rust/bench-results/"
+
+# Commit a year's inputs in its submodule, then stage the new submodule pointer in the main repo
+commit-data year msg:
+    git -C "../$1/data" add -A
+    git -C "../$1/data" commit -m "$2"
+    git add "../$1/data"
