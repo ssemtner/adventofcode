@@ -36,4 +36,9 @@ mod year2026 {
         (sample_day6, part1: 6, part2: "12,22".to_string()),
         (day6, part1: 1552, part2: "28,53".to_string())
     );
+
+    test_day!(year2026, day07,
+        (sample_day7, part1: "10185,13797".to_string()),
+        (day7, part1: "15794,14080", part2: "11968,14206")
+    );
 }
