@@ -46,4 +46,9 @@ mod year2026 {
         (sample_day8, part1: "dceacbed", part2: "edebcaac"),
         (day8, part1: "jcmdfshfthmdftjc", part2: "htfshjcfdfshjcmd")
     );
+
+    test_day!(year2026, day09,
+        (sample_day9, part1: 290521, part2: 662985),
+        (day9, part1: 7968773085, part2: 8783166222)
+    );
 }
