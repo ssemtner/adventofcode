@@ -41,4 +41,9 @@ mod year2026 {
         (sample_day7, part1: "10185,13797".to_string()),
         (day7, part1: "15794,14080", part2: "11968,14206")
     );
+
+    test_day!(year2026, day08,
+        (sample_day8, part1: "dceacbed", part2: "edebcaac"),
+        (day8, part1: "jcmdfshfthmdftjc", part2: "htfshjcfdfshjcmd")
+    );
 }

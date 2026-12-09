@@ -39,4 +39,5 @@ bench *args:
 commit-data year msg:
     git -C "../$1/data" add -A
     git -C "../$1/data" commit -m "$2"
+    git -C "../$1/data" push
     git add "../$1/data"
