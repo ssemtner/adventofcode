@@ -3,8 +3,6 @@ use std::{
     collections::{BinaryHeap, HashSet, VecDeque},
 };
 
-use itertools::Itertools;
-
 #[derive(Debug, Clone, Default)]
 pub struct Region {
     walls: Vec<Vec<bool>>,
@@ -56,8 +54,7 @@ pub fn parse(input: &str) -> Input {
 }
 
 pub fn part1(input: &Input) -> u64 {
-    let mut diffs = 0;
-    let x = input
+    input
         .iter()
         .map(|region| {
             let mut best = u64::MAX;
@@ -99,21 +96,16 @@ pub fn part1(input: &Input) -> u64 {
                 }
 
                 if cost < best {
-                    diffs += 1;
                     best = cost;
                 }
             }
             best
         })
-        .product();
-
-    println!("diffs: {}", diffs);
-
-    x
+        .product()
 }
 
 pub fn part2(input: &Input) -> u64 {
-    let x = input
+    input
         .iter()
         .map(|region| {
             let m = region.walls.len();
@@ -146,7 +138,6 @@ pub fn part2(input: &Input) -> u64 {
                 state.iter().map(|&(i, j)| to_shelter[i][j]).max().unwrap()
             };
 
-            let shelters = region.shelters.clone();
             let mut heap = BinaryHeap::new();
             heap.push((
                 Reverse(heuristic(&region.robots)),
@@ -188,9 +179,5 @@ pub fn part2(input: &Input) -> u64 {
             }
             panic!("no solution");
         })
-        .collect_vec();
-
-    println!("{:?}", x);
-
-    x.iter().product()
+        .product()
 }
