@@ -59,6 +59,11 @@ mod year2026 {
 
     test_day!(year2026, day11,
         (sample_day11, part1: 3545, part2: 40),
-        (day11, part1: 22731085, part2: 0)
+        (day11, part1: 22731085, part2: 143417555920076)
+    );
+
+    test_day!(year2026, day12,
+        (sample_day12, part1: 19472200),
+        (day12, part1: 960306442706122)
     );
 }
