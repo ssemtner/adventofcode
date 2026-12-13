@@ -47,10 +47,7 @@ pub fn parse(input: &str) -> Input {
 
 pub fn part1(input: &Input) -> u64 {
     let mut grid = input.clone();
-    // print_grid(&grid);
     fill_deducable(&mut grid);
-    // print_grid(&grid);
-
     cost(&grid)
 }
 
@@ -58,26 +55,30 @@ pub fn part2(input: &Input) -> u64 {
     let mut grid = input.clone();
     fill_deducable(&mut grid);
 
-    // print_grid(&grid);
+    let todo: Vec<_> = grid
+        .iter()
+        .enumerate()
+        .flat_map(|(i, row)| {
+            row.iter().enumerate().filter_map(move |(j, tile)| {
+                if matches!(tile, Damaged) {
+                    Some((i, j))
+                } else {
+                    None
+                }
+            })
+        })
+        .collect();
 
-    let mut todo = Vec::new();
-    let mut total = 0;
-    for i in 0..grid.len() {
-        for j in 0..grid[i].len() {
-            if matches!(grid[i][j], Damaged) {
-                todo.push((i, j));
-            }
-            if !matches!(grid[i][j], Obstruction) {
-                total += 1;
-            }
-        }
-    }
-
-    assert!(solve_p2(&mut grid, &todo, total));
+    let mut ends = find_ends(&grid);
+    assert!(solve_p2(&mut grid, &mut ends, &todo));
     cost(&grid)
 }
 
-fn solve_p2(grid: &mut Input, todo: &[(usize, usize)], total: usize) -> bool {
+fn solve_p2(
+    grid: &mut Input,
+    ends: &mut Vec<Vec<(usize, usize)>>,
+    todo: &[(usize, usize)],
+) -> bool {
     let Some((&(i, j), rest)) = todo.split_first() else {
         return true;
     };
@@ -93,33 +94,130 @@ fn solve_p2(grid: &mut Input, todo: &[(usize, usize)], total: usize) -> bool {
             }
             grid[i][j] = Connection(dirs);
 
-            // check for wrong loop
-            let mut prev = (i, j);
-            let mut pos = (i, j);
-            let mut len = 0;
-            let wrong_loop = loop {
-                let Connection(dirs) = grid[pos.0][pos.1] else {
-                    break false;
-                };
-                let [a, b] = dirs.map(|d| match d {
-                    Up => (pos.0 - 1, pos.1),
-                    Down => (pos.0 + 1, pos.1),
-                    Left => (pos.0, pos.1 - 1),
-                    Right => (pos.0, pos.1 + 1),
-                });
-                (prev, pos) = (pos, if a == prev { b } else { a });
-                len += 1;
-                if pos == (i, j) {
-                    break len < total;
-                }
+            if !neighbors_ok(grid, i, j) {
+                continue;
+            }
+
+            let Some(old) = join(ends, (i, j), &conns, rest.is_empty()) else {
+                continue;
             };
-            if !wrong_loop && solve_p2(grid, rest, total) {
+            if solve_p2(grid, ends, rest) {
                 return true;
             }
+            undo(ends, old);
         }
     }
     grid[i][j] = Damaged;
     false
+}
+
+fn neighbors_ok(grid: &Input, i: usize, j: usize) -> bool {
+    [(-1, 0), (1, 0), (0, -1), (0, 1)]
+        .into_iter()
+        .filter_map(|(di, dj)| {
+            let ii = i as isize + di;
+            let jj = j as isize + dj;
+            if ii >= 0 && jj >= 0 && ii < grid.len() as isize && jj < grid[0].len() as isize {
+                Some((ii as usize, jj as usize))
+            } else {
+                None
+            }
+        })
+        .filter(|&(ii, jj)| matches!(grid[ii][jj], Damaged))
+        .all(|(ii, jj)| {
+            let (conns, unknowns) = sides(grid, ii, jj);
+            conns.len() <= 2 && conns.len() + unknowns.len() >= 2
+        })
+}
+
+type EndChange = [((usize, usize), (usize, usize)); 2];
+fn join(
+    ends: &mut [Vec<(usize, usize)>],
+    x: (usize, usize),
+    conns: &[Dir],
+    last: bool,
+) -> Option<EndChange> {
+    let changes = match conns {
+        // start a new piece that's just this
+        [] => [(x, x), (x, x)],
+        // extend p's piece, x replaces p as end
+        [d] => {
+            let p = step(x, *d);
+            let q = ends[p.0][p.1];
+            [(x, q), (q, x)]
+        }
+        // joins 2 pieces
+        [dp, dq, ..] => {
+            let p = step(x, *dp);
+            let q = step(x, *dq);
+            let (ep, eq) = (ends[p.0][p.1], ends[q.0][q.1]);
+            if ep == q && !last {
+                return None;
+            }
+            [(ep, eq), (eq, ep)]
+        }
+    };
+    let old = changes.map(|(c, _)| (c, ends[c.0][c.1]));
+    for (c, e) in changes {
+        ends[c.0][c.1] = e;
+    }
+    Some(old)
+}
+
+fn undo(ends: &mut [Vec<(usize, usize)>], old: EndChange) {
+    for (c, e) in old.into_iter().rev() {
+        ends[c.0][c.1] = e;
+    }
+}
+
+fn step((i, j): (usize, usize), dir: Dir) -> (usize, usize) {
+    match dir {
+        Up => (i.wrapping_sub(1), j),
+        Down => (i + 1, j),
+        Left => (i, j.wrapping_sub(1)),
+        Right => (i, j + 1),
+    }
+}
+
+// ends[i][j] gives other end of path piece that starts at open end (i, j)
+fn find_ends(grid: &Input) -> Vec<Vec<(usize, usize)>> {
+    let is = |p: (usize, usize), f: fn(&Tile) -> bool| {
+        grid.get(p.0).and_then(|row| row.get(p.1)).is_some_and(f)
+    };
+    let mut ends = vec![vec![(usize::MAX, usize::MAX); grid[0].len()]; grid.len()];
+    for i in 0..grid.len() {
+        for j in 0..grid[i].len() {
+            let Connection(dirs) = grid[i][j] else {
+                continue;
+            };
+            let open = dirs
+                .iter()
+                .any(|&d| is(step((i, j), d), |t| matches!(t, Damaged)));
+            if !open || ends[i][j].0 != usize::MAX {
+                continue;
+            }
+            let mut prev = (i, j);
+            let mut pos = (i, j);
+            loop {
+                let Connection(dirs) = grid[pos.0][pos.1] else {
+                    unreachable!()
+                };
+                let next = dirs
+                    .iter()
+                    .map(|&d| step(pos, d))
+                    .find(|&p| p != prev && is(p, |t| matches!(t, Connection(_))));
+                if let Some(p) = next {
+                    prev = pos;
+                    pos = p;
+                } else {
+                    break;
+                }
+            }
+            ends[i][j] = pos;
+            ends[pos.0][pos.1] = (i, j);
+        }
+    }
+    ends
 }
 
 #[allow(dead_code)]
@@ -216,20 +314,24 @@ fn sides(grid: &Input, i: usize, j: usize) -> (Vec<Dir>, Vec<Dir>) {
 }
 
 fn cost(grid: &Input) -> u64 {
-    let mut cost = 0;
-    for i in 0..grid.len() {
-        for j in 0..grid[i].len() {
-            let c = match grid[i][j] {
-                Connection(dirs) if dirs.contains(&Up) && dirs.contains(&Down) => 2,
-                Connection(dirs) if dirs.contains(&Left) && dirs.contains(&Right) => 3,
-                Connection(dirs) if dirs.contains(&Down) && dirs.contains(&Right) => 5,
-                Connection(dirs) if dirs.contains(&Down) && dirs.contains(&Left) => 7,
-                Connection(dirs) if dirs.contains(&Up) && dirs.contains(&Right) => 11,
-                Connection(dirs) if dirs.contains(&Up) && dirs.contains(&Left) => 13,
-                _ => 0,
-            };
-            cost += c * (1 + i + 1000 * j) as u64;
-        }
-    }
-    cost
+    grid.iter()
+        .enumerate()
+        .map(|(i, row)| {
+            row.iter()
+                .enumerate()
+                .map(|(j, tile)| {
+                    let c = match tile {
+                        Connection(dirs) if dirs.contains(&Up) && dirs.contains(&Down) => 2,
+                        Connection(dirs) if dirs.contains(&Left) && dirs.contains(&Right) => 3,
+                        Connection(dirs) if dirs.contains(&Down) && dirs.contains(&Right) => 5,
+                        Connection(dirs) if dirs.contains(&Down) && dirs.contains(&Left) => 7,
+                        Connection(dirs) if dirs.contains(&Up) && dirs.contains(&Right) => 11,
+                        Connection(dirs) if dirs.contains(&Up) && dirs.contains(&Left) => 13,
+                        _ => 0,
+                    };
+                    c * (1 + i + 1000 * j) as u64
+                })
+                .sum::<u64>()
+        })
+        .sum()
 }
