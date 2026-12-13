@@ -1,7 +1,10 @@
 use std::{
     cmp::Reverse,
-    collections::{BinaryHeap, HashSet, VecDeque},
+    collections::{BinaryHeap, VecDeque},
 };
+
+use fxhash::{FxHashMap, FxHashSet};
+use rayon::prelude::*;
 
 #[derive(Debug, Clone, Default)]
 pub struct Region {
@@ -67,7 +70,7 @@ pub fn part1(input: &Input) -> u64 {
                 for robot in &region.robots {
                     let mut queue = VecDeque::new();
                     queue.push_back((*robot, 0));
-                    let mut visited = HashSet::new();
+                    let mut visited = FxHashSet::default();
                     visited.insert(*robot);
                     while let Some((pos, dist)) = queue.pop_front() {
                         if shelters.contains(&pos) {
@@ -106,7 +109,7 @@ pub fn part1(input: &Input) -> u64 {
 
 pub fn part2(input: &Input) -> u64 {
     input
-        .iter()
+        .par_iter()
         .map(|region| {
             let m = region.walls.len();
             let n = region.walls[0].len();
@@ -134,46 +137,66 @@ pub fn part2(input: &Input) -> u64 {
                     }
                 }
             }
-            let heuristic = |state: &[(usize, usize)]| {
-                state.iter().map(|&(i, j)| to_shelter[i][j]).max().unwrap()
-            };
+            let cell = |(i, j): (usize, usize)| (i * n + j) as u16;
+            let cost: Vec<u32> = to_shelter.iter().flatten().copied().collect();
+
+            // moves[dir][cell] is where robot at cell will end if moves in dir
+            let mut moves = [
+                vec![0u16; m * n],
+                vec![0u16; m * n],
+                vec![0u16; m * n],
+                vec![0u16; m * n],
+            ];
+            for i in 0..m {
+                for j in 0..n {
+                    for (d, (di, dj)) in [(-1, 0), (1, 0), (0, -1), (0, 1)].iter().enumerate() {
+                        let ii = i as isize + di;
+                        let jj = j as isize + dj;
+                        if ii >= 0
+                            && jj >= 0
+                            && ii < m as isize
+                            && jj < n as isize
+                            && !region.walls[ii as usize][jj as usize]
+                        {
+                            moves[d][i * n + j] = cell((ii as usize, jj as usize));
+                        } else {
+                            moves[d][i * n + j] = cell((i, j));
+                        }
+                    }
+                }
+            }
+
+            const MAX_ROBOTS: usize = 16;
+            let k = region.robots.len();
+            assert!(k <= MAX_ROBOTS);
+            let mut start = [0u16; MAX_ROBOTS];
+            for (slot, &pos) in start.iter_mut().zip(&region.robots) {
+                *slot = cell(pos);
+            }
+            let heuristic =
+                |state: &[u16]| state[..k].iter().map(|&c| cost[c as usize]).max().unwrap();
 
             let mut heap = BinaryHeap::new();
-            heap.push((
-                Reverse(heuristic(&region.robots)),
-                0u32,
-                region.robots.clone(),
-            ));
-            let mut visited = HashSet::new();
+            heap.push((Reverse(heuristic(&start)), 0u32, start));
+            let mut best = FxHashMap::default();
+            best.insert(start, 0);
 
             while let Some((_, dist, state)) = heap.pop() {
                 if heuristic(&state) == 0 {
                     return dist as u64;
                 }
-                if !visited.insert(state.clone()) {
+                if dist > best[&state] {
                     continue;
                 }
-                for (di, dj) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
-                    let mut next = Vec::new();
-                    for pos in &state {
-                        let &(i, j) = pos;
-                        let ii = i as isize + di;
-                        let jj = j as isize + dj;
-                        if ii >= 0
-                            && jj >= 0
-                            && ii < region.walls.len() as isize
-                            && jj < region.walls[0].len() as isize
-                            && !region.walls[ii as usize][jj as usize]
-                        {
-                            let next_pos = (ii as usize, jj as usize);
-                            next.push(next_pos);
-                        } else {
-                            next.push(*pos);
-                        }
+                for dir in &moves {
+                    let mut next = state;
+                    for c in &mut next[..k] {
+                        *c = dir[*c as usize];
                     }
-
-                    if !visited.contains(&next) {
-                        heap.push((Reverse(dist + 1 + heuristic(&next)), dist + 1, next));
+                    let next_dist = dist + 1;
+                    if best.get(&next).is_none_or(|&d| next_dist < d) {
+                        best.insert(next, next_dist);
+                        heap.push((Reverse(next_dist + heuristic(&next)), next_dist, next));
                     }
                 }
             }

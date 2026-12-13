@@ -1,15 +1,13 @@
-use std::{
-    cmp::Reverse,
-    collections::{BinaryHeap, HashMap, VecDeque},
-};
+use std::collections::VecDeque;
 
 #[derive(Debug, Clone)]
 pub struct Room {
+    name: u8,
     recursive: Vec<Vec<u8>>,
     mundane: Vec<Vec<u8>>,
 }
 
-type Input = HashMap<u8, Room>;
+type Input = Vec<Room>;
 
 pub fn parse(input: &str) -> Input {
     input
@@ -25,29 +23,31 @@ pub fn parse(input: &str) -> Input {
                 .collect();
             let n = rows.len() / 2;
 
-            (
+            Room {
                 name,
-                Room {
-                    recursive: rows[..n].to_vec(),
-                    mundane: rows[n..].to_vec(),
-                },
-            )
+                recursive: rows[..n].to_vec(),
+                mundane: rows[n..].to_vec(),
+            }
         })
         .collect()
 }
 
 pub fn part1(input: &Input) -> u64 {
-    let mut dists: HashMap<u8, [[u64; 4]; 4]> = HashMap::new();
-
-    for (name, room) in input {
-        dists.insert(*name, mundane_dists(&room.mundane));
+    let mut index = [0; 256];
+    for (i, room) in input.iter().enumerate() {
+        index[room.name as usize] = i;
     }
+
+    let mut dists: Vec<[[u64; 4]; 4]> = input
+        .iter()
+        .map(|room| mundane_dists(&room.mundane))
+        .collect();
 
     for _ in 0..9 {
-        dists = expand(input, dists);
+        dists = expand(input, &index, dists);
     }
 
-    dists[&b'T'][3][1]
+    dists[index[b'T' as usize]][3][1]
 }
 
 fn doors(n: usize) -> [(usize, usize); 4] {
@@ -90,31 +90,33 @@ fn mundane_dists(grid: &[Vec<u8>]) -> [[u64; 4]; 4] {
     dists
 }
 
-fn expand(rooms: &Input, prev: HashMap<u8, [[u64; 4]; 4]>) -> HashMap<u8, [[u64; 4]; 4]> {
+fn expand(rooms: &Input, index: &[usize; 256], prev: Vec<[[u64; 4]; 4]>) -> Vec<[[u64; 4]; 4]> {
     rooms
         .iter()
-        .map(|(name, room)| {
+        .map(|room| {
             let n = room.recursive.len();
             let doors = doors(n);
 
             let mut dists = [[u64::MAX; 4]; 4];
-            for a in 0..4 {
+            for a in 0..3 {
                 // [row][col][door]
-                let mut dist = vec![vec![vec![u64::MAX; 4]; n]; n];
+                let mut dist = vec![vec![[u64::MAX; 4]; n]; n];
                 let start = doors[a];
                 dist[start.0][start.1][a] = 0;
-                let mut heap = BinaryHeap::from([Reverse((0, start.0, start.1, a))]);
-                while let Some(Reverse((d, i, j, door))) = heap.pop() {
-                    if d > dist[i][j][door] {
-                        continue;
-                    }
+                // let mut heap = BinaryHeap::from([Reverse((0, start.0, start.1, a))]);
+                let mut queue = VecDeque::from([(start.0, start.1, a)]);
+                // while let Some(Reverse((d, i, j, door))) = heap.pop() {
+                while let Some((i, j, door)) = queue.pop_front() {
+                    let d = dist[i][j][door];
+
+                    let prev_dists = &prev[index[room.recursive[i][j] as usize]];
 
                     // inside this room to its other doors
                     for other in 0..4 {
-                        let cost = prev[&room.recursive[i][j]][door][other];
+                        let cost = prev_dists[door][other];
                         if cost != u64::MAX && d + cost < dist[i][j][other] {
                             dist[i][j][other] = d + cost;
-                            heap.push(Reverse((d + cost, i, j, other)));
+                            queue.push_back((i, j, other));
                         }
                     }
 
@@ -127,17 +129,19 @@ fn expand(rooms: &Input, prev: HashMap<u8, [[u64; 4]; 4]>) -> HashMap<u8, [[u64;
                         let facing = (door + 2) % 4;
                         if d + 1 < dist[ii][jj][facing] {
                             dist[ii][jj][facing] = d + 1;
-                            heap.push(Reverse((d + 1, ii, jj, facing)));
+                            queue.push_back((ii, jj, facing));
                         }
                     }
                 }
 
                 for b in 0..4 {
-                    dists[a][b] = dist[doors[b].0][doors[b].1][b];
+                    let d = dist[doors[b].0][doors[b].1][b];
+                    dists[a][b] = d;
+                    dists[b][a] = d;
                 }
             }
 
-            (*name, dists)
+            dists
         })
         .collect()
 }
